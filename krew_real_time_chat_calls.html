@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Krew — Real-Time Chat & Calls</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Font: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        body {
+            background: radial-gradient(circle at top left, #1e1b4b, #0f172a 45%, #020617 100%);
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Glassmorphism panels */
+        .glass {
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-strong {
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.22);
+        }
+
+        /* Subtle diagonal watermark behind chat messages */
+        .chat-messages-area {
+            position: relative;
+        }
+        .chat-messages-area::before {
+            content: "Created by Dhanushka";
+            position: fixed;
+            top: 50%;
+            left: 55%;
+            transform: translate(-50%, -50%) rotate(-24deg);
+            font-size: clamp(1.8rem, 4vw, 3.2rem);
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            color: rgba(255, 255, 255, 0.035);
+            pointer-events: none;
+            user-select: none;
+            white-space: nowrap;
+            z-index: 0;
+        }
+
+        /* Give the bottom input bar extra room so the watermark never overlaps the Send button */
+        footer.chat-footer {
+            padding-bottom: 38px;
+        }
+
+        /* Fixed bottom-right creator badge sitting cleanly below the input bar */
+        .creator-watermark {
+            position: fixed;
+            bottom: 8px;
+            right: 16px;
+            font-size: 0.68rem;
+            letter-spacing: 0.4px;
+            color: rgba(255, 255, 255, 0.45);
+            background: transparent;
+            padding: 2px 6px;
+            border: none;
+            backdrop-filter: none;
+            pointer-events: none;
+            user-select: none;
+            z-index: 9999;
+        }
+
+        /* Video/Voice call overlay watermark */
+        .video-watermark {
+            position: absolute;
+            top: 14px;
+            left: 16px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.6);
+            background: rgba(0, 0, 0, 0.35);
+            padding: 4px 10px;
+            border-radius: 999px;
+            backdrop-filter: blur(6px);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+            user-select: none;
+            z-index: 20;
+        }
+
+        /* Smooth message animation */
+        @keyframes msgPop {
+            from { opacity: 0; transform: translateY(8px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .msg-animate {
+            animation: msgPop 0.2s ease-out forwards;
+        }
+
+        /* Pulse dot for active call */
+        @keyframes livePulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.85); }
+        }
+        .live-dot {
+            animation: livePulse 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="text-slate-100 antialiased selection:bg-indigo-500/40 selection:text-white">
+
+    <!-- ==================== LOGIN / JOIN MODAL ==================== -->
+    <div id="loginModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+        <div class="glass-strong w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl shadow-indigo-950/50 border border-white/10">
+            <!-- Brand Header -->
+            <div class="flex flex-col items-center text-center mb-7">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/30 mb-3">
+                    <i data-lucide="message-square-heart" class="w-7 h-7 text-white"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold tracking-tight bg-gradient-to-r from-white to-indigo-200 bg-clip-text text-transparent">Krew</h1>
+                <p class="text-sm text-slate-400 mt-1">Instant chat, voice &amp; video calls with friends</p>
+            </div>
+
+            <!-- Join Form -->
+            <form id="joinForm" class="space-y-4">
+                <div>
+                    <label for="displayNameInput" class="block text-xs font-medium text-slate-300 uppercase tracking-wider mb-1.5">Your Name</label>
+                    <input type="text" id="displayNameInput" required maxlength="24" placeholder="e.g. Dhanushka"
+                        class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+                </div>
+
+                <div>
+                    <div class="flex items-center justify-between mb-1.5">
+                        <label for="roomIdInput" class="block text-xs font-medium text-slate-300 uppercase tracking-wider">Room ID</label>
+                        <button type="button" id="randomRoomBtn" class="text-xs text-indigo-400 hover:text-indigo-300 transition-colors">Generate random</button>
+                    </div>
+                    <input type="text" id="roomIdInput" required maxlength="24" placeholder="e.g. squad-hangout"
+                        class="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+                </div>
+
+                <button type="submit" class="w-full py-3.5 px-4 mt-2 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-semibold shadow-lg shadow-indigo-500/25 active:scale-[0.98] transition-all flex items-center justify-center gap-2">
+                    <span>Join Krew</span>
+                    <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                </button>
+            </form>
+
+            <p class="text-[11px] text-slate-500 text-center mt-5 leading-relaxed">
+                Demo mode uses cross-tab BroadcastChannel. Open two tabs with the same Room ID to test real-time chat instantly.
+            </p>
+        </div>
+    </div>
+
+    <!-- ==================== MAIN APP SHELL ==================== -->
+    <div id="appShell" class="hidden h-screen w-full flex overflow-hidden">
+        <!-- Sidebar (Online Users & Rooms) -->
+        <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-72 glass border-r border-white/10 flex flex-col transform -translate-x-full md:translate-x-0 transition-transform duration-200 ease-out">
+            <!-- Sidebar Header -->
+            <div class="p-4 border-b border-white/10 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-md shadow-indigo-500/20">
+                        <i data-lucide="message-square-heart" class="w-5 h-5 text-white"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-sm leading-none text-white">Krew</h2>
+                        <span class="text-[11px] text-indigo-300 font-medium">by Dhanushka</span>
+                    </div>
+                </div>
+                <button id="closeSidebarBtn" class="md:hidden p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Room Info & Invite -->
+            <div class="p-4 border-b border-white/10">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">Active Room</div>
+                <div class="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-white/5 border border-white/10">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <i data-lucide="hash" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+                        <span id="sidebarRoomName" class="text-sm font-semibold truncate text-white">general</span>
+                    </div>
+                    <button id="copyInviteBtn" title="Copy invite link" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white transition-colors shrink-0">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Online Members List -->
+            <div class="flex-1 overflow-y-auto p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Online Now</span>
+                    <span id="onlineCount" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400">1</span>
+                </div>
+                <div id="usersList" class="space-y-2">
+                    <!-- Populated dynamically -->
+                </div>
+            </div>
+
+            <!-- Current User Profile Footer -->
+            <div class="p-3.5 border-t border-white/10 flex items-center justify-between gap-2 bg-slate-950/30">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div id="selfAvatar" class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0 shadow-inner">D</div>
+                    <div class="min-w-0">
+                        <div id="selfName" class="text-sm font-semibold text-white truncate">You</div>
+                        <div class="flex items-center gap-1 text-[11px] text-emerald-400">
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> Online
+                        </div>
+                    </div>
+                </div>
+                <button id="leaveRoomBtn" title="Leave Room" class="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-all">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Chat Area -->
+        <main class="flex-1 flex flex-col min-w-0 h-full relative">
+            <!-- Top Header Bar -->
+            <header class="h-16 px-4 sm:px-6 glass border-b border-white/10 flex items-center justify-between gap-3 shrink-0 z-20">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button id="openSidebarBtn" class="md:hidden p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300">
+                        <i data-lucide="menu" class="w-5 h-5"></i>
+                    </button>
+                    <div class="min-w-0">
+                        <h2 class="text-base font-bold text-white flex items-center gap-1.5 truncate">
+                            <i data-lucide="hash" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+                            <span id="headerRoomName" class="truncate">general</span>
+                        </h2>
+                        <p class="text-[11px] text-slate-400 truncate">End-to-end demo channel • GitHub Pages ready</p>
+                    </div>
+                </div>
+
+                <!-- Voice, Video & Sound Controls -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="toggleSoundBtn" title="Mute / Unmute Sounds" class="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white transition-all flex items-center justify-center active:scale-95">
+                        <i data-lucide="volume-2" class="w-4 h-4"></i>
+                    </button>
+                    <button id="startVoiceCallBtn" title="Start Voice Call" class="p-2.5 rounded-xl bg-white/5 hover:bg-indigo-500/20 border border-white/10 hover:border-indigo-500/40 text-slate-200 hover:text-indigo-300 transition-all flex items-center gap-2 active:scale-95">
+                        <i data-lucide="phone" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline text-xs font-medium">Voice</span>
+                    </button>
+                    <button id="startVideoCallBtn" title="Start Video Call" class="p-2.5 rounded-xl bg-gradient-to-r from-indigo-500/90 to-purple-600/90 hover:from-indigo-500 hover:to-purple-600 text-white shadow-md shadow-indigo-500/20 transition-all flex items-center gap-2 active:scale-95">
+                        <i data-lucide="video" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline text-xs font-medium">Video</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Messages Feed -->
+            <div id="messagesContainer" class="chat-messages-area flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-3 z-10">
+                <!-- Messages rendered here -->
+            </div>
+
+            <!-- Emoji Bar & Message Input (extra bottom padding keeps watermark clear of Send button) -->
+            <footer class="chat-footer p-3 sm:p-4 glass border-t border-white/10 shrink-0 z-20">
+                <!-- Quick Emoji Picker -->
+                <div id="emojiBar" class="hidden flex-wrap gap-1.5 pb-3">
+                    <!-- Populated via JS -->
+                </div>
+                <form id="messageForm" class="flex items-center gap-2">
+                    <button type="button" id="emojiToggleBtn" title="Emojis" class="p-3 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-amber-300 transition-all shrink-0 active:scale-95">
+                        <i data-lucide="smile" class="w-5 h-5"></i>
+                    </button>
+                    <input type="text" id="messageInput" autocomplete="off" placeholder="Message your Krew..."
+                        class="flex-1 px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all">
+                    <button type="submit" title="Send" class="p-3 px-4 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white shadow-md shadow-indigo-500/25 transition-all shrink-0 flex items-center gap-1.5 active:scale-95">
+                        <span class="hidden sm:inline text-sm font-medium">Send</span>
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                    </button>
+                </form>
+            </footer>
+        </main>
+    </div>
+
+    <!-- ==================== VOICE / VIDEO CALL OVERLAY ==================== -->
+    <div id="callModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-lg">
+        <div class="relative w-full max-w-2xl rounded-3xl overflow-hidden glass-strong border border-white/10 shadow-2xl flex flex-col">
+            <!-- Watermark inside call overlay -->
+            <div class="video-watermark">Krew by Dhanushka</div>
+
+            <!-- Call Status Top Right -->
+            <div class="absolute top-3.5 right-4 z-20 flex items-center gap-2 px-3 py-1 rounded-full bg-black/40 backdrop-blur-md text-xs font-medium text-white">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 live-dot"></span>
+                <span id="callTimer">00:00</span>
+            </div>
+
+            <!-- Video Preview Stage -->
+            <div class="relative w-full h-72 sm:h-96 bg-slate-900 flex items-center justify-center overflow-hidden">
+                <video id="localVideo" autoplay muted playsinline class="w-full h-full object-cover hidden"></video>
+                <div id="audioAvatarPlaceholder" class="flex flex-col items-center justify-center text-center p-6">
+                    <div id="callAvatarCircle" class="w-24 h-24 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-3xl font-bold text-white shadow-xl shadow-indigo-500/30 mb-4">D</div>
+                    <h3 id="callTitle" class="text-lg font-bold text-white">Voice Call</h3>
+                    <p id="callSubtitle" class="text-xs text-slate-400 mt-1">Connected to room preview (add PeerJS for internet calls)</p>
+                </div>
+            </div>
+
+            <!-- Call Controls Bar -->
+            <div class="p-4 sm:p-5 bg-slate-950/80 border-t border-white/10 flex items-center justify-center gap-4">
+                <button id="toggleMicBtn" title="Toggle Microphone" class="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all active:scale-95">
+                    <i data-lucide="mic" class="w-5 h-5"></i>
+                </button>
+                <button id="toggleCamBtn" title="Toggle Camera" class="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-all active:scale-95">
+                    <i data-lucide="video" class="w-5 h-5"></i>
+                </button>
+                <button id="toggleScreenShareBtn" title="Share Screen" class="w-12 h-12 rounded-full bg-white/10 hover:bg-indigo-500/30 text-white flex items-center justify-center transition-all active:scale-95">
+                    <i data-lucide="monitor-up" class="w-5 h-5"></i>
+                </button>
+                <button id="hangupBtn" title="End Call" class="w-14 h-12 rounded-full bg-rose-500 hover:bg-rose-600 text-white flex items-center justify-center shadow-lg shadow-rose-500/30 transition-all active:scale-95">
+                    <i data-lucide="phone-off" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast" class="hidden fixed top-5 left-1/2 -translate-x-1/2 z-[100] px-4 py-2.5 rounded-full glass-strong border border-white/15 text-xs font-medium text-white shadow-xl flex items-center gap-2 transition-all">
+        <span id="toastText">Notification</span>
+    </div>
+
+    <!-- ==================== FIXED CORNER WATERMARK ==================== -->
+    <div class="creator-watermark">© 2026 Krew • Created by Dhanushka</div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+        /*
+         * Krew — Real-Time Chat & Calls
+         * Created by Dhanushka
+         *
+         * NOTE: For internet-wide chat across different devices on GitHub Pages,
+         * replace BroadcastChannel with Firebase Firestore/Realtime Database.
+         * For internet-wide voice/video calls, connect localStream via PeerJS.
+         */
+
+        const AVATAR_COLORS = [
+            'bg-indigo-500', 'bg-purple-500', 'bg-pink-500',
+            'bg-emerald-500', 'bg-amber-500', 'bg-cyan-500', 'bg-rose-500'
+        ];
+        const QUICK_EMOJIS = ['😀', '😂', '❤️', '🔥', '👍', '🎉', '😎', '🙌', '🥳', '✨', '🚀', '💯'];
+
+        // --- App State ---
+        const state = {
+            userId: 'u_' + Math.random().toString(36).substring(2, 9),
+            displayName: '',
+            roomId: '',
+            avatarColor: '',
+            channel: null,
+            activeUsers: new Map(),
+            localStream: null,
+            screenStream: null,
+            isMicMuted: false,
+            isCamOff: false,
+            isScreenSharing: false,
+            callTimerInterval: null,
+            callSeconds: 0,
+            soundEnabled: true
+        };
+
+        // --- Built-in Web Audio Sound Synthesizer (No external files needed) ---
+        let audioCtx = null;
+        function getAudioCtx() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            return audioCtx;
+        }
+
+        function playSound(type) {
+            if (!state.soundEnabled) return;
+            try {
+                const ctx = getAudioCtx();
+                const now = ctx.currentTime;
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === 'click') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+                    osc.start(now);
+                    osc.stop(now + 0.05);
+                } else if (type === 'send') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.11);
+                } else if (type === 'receive') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(587.33, now); // D5
+                    osc.frequency.setValueAtTime(880, now + 0.07); // A5
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                    osc.start(now);
+                    osc.stop(now + 0.23);
+                } else if (type === 'join') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(392, now); // G4
+                    osc.frequency.exponentialRampToValueAtTime(523.25, now + 0.12); // C5
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.21);
+                } else if (type === 'call') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.setValueAtTime(554.37, now + 0.1);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                } else if (type === 'hangup') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(210, now + 0.18);
+                    gain.gain.setValueAtTime(0.09, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.21);
+                } else if (type === 'type_key') {
+                    // Subtle mechanical key tap with slight natural pitch variation
+                    const pitchJitter = 0.92 + Math.random() * 0.16;
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(900 * pitchJitter, now);
+                    osc.frequency.exponentialRampToValueAtTime(260 * pitchJitter, now + 0.022);
+                    gain.gain.setValueAtTime(0.045, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.024);
+                    osc.start(now);
+                    osc.stop(now + 0.026);
+                } else if (type === 'type_space') {
+                    // Soft lower thud for Spacebar
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(260, now);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + 0.038);
+                    gain.gain.setValueAtTime(0.055, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                    osc.start(now);
+                    osc.stop(now + 0.042);
+                } else if (type === 'type_backspace') {
+                    // Slightly deeper click for Backspace
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(160, now + 0.03);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+                    osc.start(now);
+                    osc.stop(now + 0.034);
+                }
+            } catch (err) {
+                console.warn('Audio playback skipped:', err);
+            }
+        }
+
+        // --- DOM Elements ---
+        const loginModal = document.getElementById('loginModal');
+        const joinForm = document.getElementById('joinForm');
+        const displayNameInput = document.getElementById('displayNameInput');
+        const roomIdInput = document.getElementById('roomIdInput');
+        const randomRoomBtn = document.getElementById('randomRoomBtn');
+        const appShell = document.getElementById('appShell');
+        const sidebar = document.getElementById('sidebar');
+        const openSidebarBtn = document.getElementById('openSidebarBtn');
+        const closeSidebarBtn = document.getElementById('closeSidebarBtn');
+        const sidebarRoomName = document.getElementById('sidebarRoomName');
+        const headerRoomName = document.getElementById('headerRoomName');
+        const copyInviteBtn = document.getElementById('copyInviteBtn');
+        const onlineCount = document.getElementById('onlineCount');
+        const usersList = document.getElementById('usersList');
+        const selfAvatar = document.getElementById('selfAvatar');
+        const selfName = document.getElementById('selfName');
+        const leaveRoomBtn = document.getElementById('leaveRoomBtn');
+        const messagesContainer = document.getElementById('messagesContainer');
+        const messageForm = document.getElementById('messageForm');
+        const messageInput = document.getElementById('messageInput');
+        const emojiToggleBtn = document.getElementById('emojiToggleBtn');
+        const emojiBar = document.getElementById('emojiBar');
+        const toggleSoundBtn = document.getElementById('toggleSoundBtn');
+        const startVoiceCallBtn = document.getElementById('startVoiceCallBtn');
+        const startVideoCallBtn = document.getElementById('startVideoCallBtn');
+        const callModal = document.getElementById('callModal');
+        const localVideo = document.getElementById('localVideo');
+        const audioAvatarPlaceholder = document.getElementById('audioAvatarPlaceholder');
+        const callAvatarCircle = document.getElementById('callAvatarCircle');
+        const callTitle = document.getElementById('callTitle');
+        const callSubtitle = document.getElementById('callSubtitle');
+        const callTimer = document.getElementById('callTimer');
+        const toggleMicBtn = document.getElementById('toggleMicBtn');
+        const toggleCamBtn = document.getElementById('toggleCamBtn');
+        const toggleScreenShareBtn = document.getElementById('toggleScreenShareBtn');
+        const hangupBtn = document.getElementById('hangupBtn');
+        const toast = document.getElementById('toast');
+        const toastText = document.getElementById('toastText');
+
+        // --- Initialization ---
+        function init() {
+            lucide.createIcons();
+
+            // Build quick emoji buttons
+            QUICK_EMOJIS.forEach(emoji => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = emoji;
+                btn.className = 'text-lg px-2 py-1 rounded-lg hover:bg-white/10 transition-colors active:scale-90';
+                btn.addEventListener('click', () => {
+                    playSound('click');
+                    messageInput.value += emoji;
+                    messageInput.focus();
+                });
+                emojiBar.appendChild(btn);
+            });
+
+            // Restore last used name
+            const savedName = localStorage.getItem('krew_name');
+            if (savedName) displayNameInput.value = savedName;
+
+            // Check ?room= query parameter safely
+            try {
+                const params = new URLSearchParams(window.location.search);
+                if (params.get('room')) {
+                    roomIdInput.value = params.get('room');
+                }
+            } catch (err) {
+                console.warn('Could not read URL params:', err);
+            }
+
+            // Restore sound preference
+            const savedSound = localStorage.getItem('krew_sound');
+            if (savedSound === 'off') {
+                state.soundEnabled = false;
+                updateSoundButtonUI();
+            }
+
+            // Global subtle click sound for UI buttons
+            document.addEventListener('click', (e) => {
+                const btn = e.target.closest('button');
+                if (!btn) return;
+                if (['toggleSoundBtn', 'startVoiceCallBtn', 'startVideoCallBtn', 'hangupBtn'].includes(btn.id)) return;
+                playSound('click');
+            });
+        }
+
+        function updateSoundButtonUI() {
+            if (!toggleSoundBtn) return;
+            toggleSoundBtn.innerHTML = state.soundEnabled
+                ? '<i data-lucide="volume-2" class="w-4 h-4"></i>'
+                : '<i data-lucide="volume-x" class="w-4 h-4 text-rose-400"></i>';
+            lucide.createIcons();
+        }
+
+        function showToast(message) {
+            toastText.textContent = message;
+            toast.classList.remove('hidden');
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2800);
+        }
+
+        function formatTime(ts) {
+            return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function escapeHTML(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // --- Room Entry & BroadcastChannel ---
+        function enterRoom(name, room) {
+            state.displayName = name.trim();
+            state.roomId = room.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-') || 'general';
+            state.avatarColor = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
+
+            localStorage.setItem('krew_name', state.displayName);
+
+            // Safely update URL (?room=...) when not inside a blob preview sandbox
+            try {
+                if (window.location.protocol !== 'blob:') {
+                    const newUrl = `${window.location.pathname}?room=${encodeURIComponent(state.roomId)}`;
+                    window.history.replaceState({}, '', newUrl);
+                }
+            } catch (err) {
+                console.warn('History API skipped in sandboxed preview:', err);
+            }
+
+            // Update UI
+            sidebarRoomName.textContent = state.roomId;
+            headerRoomName.textContent = state.roomId;
+            selfName.textContent = state.displayName;
+            selfAvatar.textContent = state.displayName.charAt(0).toUpperCase();
+            selfAvatar.className = `w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white shrink-0 shadow-inner ${state.avatarColor}`;
+            callAvatarCircle.textContent = state.displayName.charAt(0).toUpperCase();
+
+            loginModal.classList.add('hidden');
+            appShell.classList.remove('hidden');
+
+            // Reset user list with self
+            state.activeUsers.clear();
+            state.activeUsers.set(state.userId, { name: state.displayName, color: state.avatarColor });
+            renderUsersList();
+
+            // Load chat history from localStorage
+            messagesContainer.innerHTML = '';
+            loadRoomHistory();
+
+            // Connect BroadcastChannel for cross-tab real-time messaging
+            if (state.channel) state.channel.close();
+            if ('BroadcastChannel' in window) {
+                state.channel = new BroadcastChannel('krew_channel');
+                state.channel.onmessage = (event) => handleChannelMessage(event.data);
+                state.channel.postMessage({
+                    type: 'join',
+                    roomId: state.roomId,
+                    userId: state.userId,
+                    name: state.displayName,
+                    color: state.avatarColor
+                });
+            }
+
+            playSound('join');
+            appendSystemMessage(`Welcome to Krew #${state.roomId}! Open another tab with the same Room ID to chat live.`);
+            messageInput.focus();
+        }
+
+        function handleChannelMessage(data) {
+            if (!data || data.userId === state.userId || data.roomId !== state.roomId) return;
+            switch (data.type) {
+                case 'chat':
+                    appendMessage(data, false);
+                    playSound('receive');
+                    break;
+                case 'join':
+                    state.activeUsers.set(data.userId, { name: data.name, color: data.color });
+                    renderUsersList();
+                    appendSystemMessage(`${data.name} joined the Krew`);
+                    playSound('join');
+                    if (state.channel) {
+                        state.channel.postMessage({
+                            type: 'here',
+                            roomId: state.roomId,
+                            userId: state.userId,
+                            name: state.displayName,
+                            color: state.avatarColor
+                        });
+                    }
+                    break;
+                case 'here':
+                    state.activeUsers.set(data.userId, { name: data.name, color: data.color });
+                    renderUsersList();
+                    break;
+                case 'leave':
+                    state.activeUsers.delete(data.userId);
+                    renderUsersList();
+                    appendSystemMessage(`${data.name} left the Krew`);
+                    break;
+            }
+        }
+
+        function renderUsersList() {
+            usersList.innerHTML = '';
+            onlineCount.textContent = state.activeUsers.size;
+            state.activeUsers.forEach((user, id) => {
+                const isMe = id === state.userId;
+                const el = document.createElement('div');
+                el.className = 'flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/5 transition-colors';
+                el.innerHTML = `
+                    <div class="relative shrink-0">
+                        <div class="w-8 h-8 rounded-full ${user.color} flex items-center justify-center text-xs font-bold text-white">
+                            ${escapeHTML(user.name.charAt(0).toUpperCase())}
+                        </div>
+                        <span class="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-slate-900"></span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-sm font-medium text-slate-100 truncate">
+                            ${escapeHTML(user.name)} ${isMe ? '<span class="text-[11px] text-slate-400">(you)</span>' : ''}
+                        </div>
+                    </div>
+                `;
+                usersList.appendChild(el);
+            });
+        }
+
+        // --- Messaging & Persistence ---
+        function getHistoryKey() {
+            return `krew_history_${state.roomId}`;
+        }
+
+        function loadRoomHistory() {
+            try {
+                const raw = localStorage.getItem(getHistoryKey());
+                const history = raw ? JSON.parse(raw) : [];
+                history.slice(-50).forEach(msg => appendMessage(msg, msg.userId === state.userId));
+            } catch (err) {
+                console.warn('Could not load chat history:', err);
+            }
+        }
+
+        function saveMessageToHistory(msg) {
+            try {
+                const raw = localStorage.getItem(getHistoryKey());
+                const history = raw ? JSON.parse(raw) : [];
+                history.push(msg);
+                localStorage.setItem(getHistoryKey(), JSON.stringify(history.slice(-50)));
+            } catch (err) {
+                console.warn('Could not save chat history:', err);
+            }
+        }
+
+        function appendSystemMessage(text) {
+            const div = document.createElement('div');
+            div.className = 'flex justify-center my-2 msg-animate relative z-10';
+            div.innerHTML = `<span class="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] text-slate-400">${escapeHTML(text)}</span>`;
+            messagesContainer.appendChild(div);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        function appendMessage(msg, isSelf) {
+            const wrapper = document.createElement('div');
+            wrapper.className = `flex items-end gap-2.5 msg-animate relative z-10 ${isSelf ? 'justify-end' : 'justify-start'}`;
+
+            const avatarHTML = !isSelf ? `
+                <div class="w-7 h-7 rounded-full ${msg.color || 'bg-indigo-500'} flex items-center justify-center text-[11px] font-bold text-white shrink-0 mb-0.5">
+                    ${escapeHTML((msg.name || '?').charAt(0).toUpperCase())}
+                </div>
+            ` : '';
+
+            const bubbleClass = isSelf
+                ? 'bg-gradient-to-br from-indigo-500 to-purple-600 text-white rounded-2xl rounded-br-md shadow-md shadow-indigo-500/15'
+                : 'glass text-slate-100 rounded-2xl rounded-bl-md border border-white/10';
+
+            wrapper.innerHTML = `
+                ${avatarHTML}
+                <div class="max-w-[78%] sm:max-w-[65%]">
+                    ${!isSelf ? `<div class="text-[11px] font-medium text-slate-400 mb-1 ml-1">${escapeHTML(msg.name)}</div>` : ''}
+                    <div class="px-4 py-2.5 text-sm leading-relaxed break-words ${bubbleClass}">
+                        ${escapeHTML(msg.text)}
+                    </div>
+                    <div class="text-[10px] text-slate-500 mt-1 ${isSelf ? 'text-right mr-1' : 'ml-1'}">
+                        ${formatTime(msg.timestamp)}
+                    </div>
+                </div>
+            `;
+
+            messagesContainer.appendChild(wrapper);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+
+        // --- Voice / Video / Screen Share Logic ---
+        async function startCall(withVideo) {
+            playSound('call');
+            callTitle.textContent = withVideo ? 'Video Call' : 'Voice Call';
+            callSubtitle.textContent = withVideo
+                ? 'Starting camera preview...'
+                : 'Microphone preview active (connect PeerJS for remote calls)';
+            callModal.classList.remove('hidden');
+
+            state.isMicMuted = false;
+            state.isCamOff = !withVideo;
+            state.callSeconds = 0;
+            callTimer.textContent = '00:00';
+            clearInterval(state.callTimerInterval);
+            state.callTimerInterval = setInterval(() => {
+                state.callSeconds++;
+                const mins = String(Math.floor(state.callSeconds / 60)).padStart(2, '0');
+                const secs = String(state.callSeconds % 60).padStart(2, '0');
+                callTimer.textContent = `${mins}:${secs}`;
+            }, 1000);
+
+            updateCallButtonsUI();
+
+            try {
+                if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                    state.localStream = await navigator.mediaDevices.getUserMedia({
+                        audio: true,
+                        video: withVideo
+                    });
+                    if (withVideo) {
+                        localVideo.srcObject = state.localStream;
+                        localVideo.classList.remove('hidden');
+                        audioAvatarPlaceholder.classList.add('hidden');
+                    } else {
+                        localVideo.classList.add('hidden');
+                        audioAvatarPlaceholder.classList.remove('hidden');
+                    }
+                } else {
+                    callSubtitle.textContent = 'Camera/mic unavailable in this browser — showing UI preview.';
+                }
+            } catch (err) {
+                console.warn('Media permission declined or unavailable:', err);
+                localVideo.classList.add('hidden');
+                audioAvatarPlaceholder.classList.remove('hidden');
+                callSubtitle.textContent = 'Camera/mic permission blocked — showing call UI preview.';
+            }
+        }
+
+        function endCall() {
+            if (!callModal.classList.contains('hidden')) {
+                playSound('hangup');
+            }
+            callModal.classList.add('hidden');
+            clearInterval(state.callTimerInterval);
+            stopScreenShare(false);
+            if (state.localStream) {
+                state.localStream.getTracks().forEach(t => t.stop());
+                state.localStream = null;
+            }
+            localVideo.srcObject = null;
+            localVideo.classList.add('hidden');
+            audioAvatarPlaceholder.classList.remove('hidden');
+        }
+
+        async function toggleScreenShare() {
+            if (state.isScreenSharing) {
+                stopScreenShare(true);
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+                showToast('Screen sharing is not supported in this browser.');
+                return;
+            }
+            try {
+                state.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+                state.isScreenSharing = true;
+                localVideo.srcObject = state.screenStream;
+                localVideo.classList.remove('hidden');
+                audioAvatarPlaceholder.classList.add('hidden');
+                callTitle.textContent = 'Sharing Screen';
+                showToast('Screen sharing started');
+                updateCallButtonsUI();
+
+                // Automatically restore camera if user clicks browser's "Stop sharing" button
+                state.screenStream.getVideoTracks()[0].addEventListener('ended', () => {
+                    stopScreenShare(true);
+                });
+            } catch (err) {
+                console.warn('Screen share error:', err);
+                const msg = (err && err.message) ? err.message.toLowerCase() : '';
+                if (
+                    err &&
+                    (err.name === 'SecurityError' ||
+                        (err.name === 'NotAllowedError' && (msg.includes('permission') || msg.includes('policy') || msg.includes('disallowed'))))
+                ) {
+                    showToast('Screen share blocked by preview sandbox — test on GitHub Pages (HTTPS).');
+                } else if (window.location.protocol === 'blob:' || window.self !== window.top) {
+                    showToast('Screen share blocked in preview iframe — test on GitHub Pages (HTTPS).');
+                } else {
+                    showToast('Screen share cancelled');
+                }
+            }
+        }
+
+        function stopScreenShare(restorePreview = true) {
+            if (state.screenStream) {
+                state.screenStream.getTracks().forEach(t => t.stop());
+                state.screenStream = null;
+            }
+            state.isScreenSharing = false;
+            if (restorePreview) {
+                if (state.localStream && !state.isCamOff && state.localStream.getVideoTracks().length > 0) {
+                    localVideo.srcObject = state.localStream;
+                    localVideo.classList.remove('hidden');
+                    audioAvatarPlaceholder.classList.add('hidden');
+                    callTitle.textContent = 'Video Call';
+                } else {
+                    localVideo.srcObject = null;
+                    localVideo.classList.add('hidden');
+                    audioAvatarPlaceholder.classList.remove('hidden');
+                    callTitle.textContent = state.isCamOff ? 'Voice Call' : 'Video Call';
+                }
+                showToast('Screen sharing stopped');
+            }
+            updateCallButtonsUI();
+        }
+
+        function updateCallButtonsUI() {
+            toggleMicBtn.innerHTML = state.isMicMuted
+                ? '<i data-lucide="mic-off" class="w-5 h-5 text-rose-400"></i>'
+                : '<i data-lucide="mic" class="w-5 h-5"></i>';
+            toggleCamBtn.innerHTML = state.isCamOff
+                ? '<i data-lucide="video-off" class="w-5 h-5 text-rose-400"></i>'
+                : '<i data-lucide="video" class="w-5 h-5"></i>';
+            if (toggleScreenShareBtn) {
+                toggleScreenShareBtn.innerHTML = state.isScreenSharing
+                    ? '<i data-lucide="monitor-off" class="w-5 h-5 text-indigo-300"></i>'
+                    : '<i data-lucide="monitor-up" class="w-5 h-5"></i>';
+                toggleScreenShareBtn.classList.toggle('bg-indigo-600', state.isScreenSharing);
+                toggleScreenShareBtn.classList.toggle('bg-white/10', !state.isScreenSharing);
+            }
+            lucide.createIcons();
+        }
+
+        // --- Event Listeners ---
+        randomRoomBtn.addEventListener('click', () => {
+            const words = ['vibe', 'chill', 'squad', 'lounge', 'crew', 'pulse'];
+            const pick = words[Math.floor(Math.random() * words.length)];
+            roomIdInput.value = `${pick}-${Math.floor(100 + Math.random() * 900)}`;
+        });
+
+        joinForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            enterRoom(displayNameInput.value, roomIdInput.value);
+        });
+
+        // Subtle mechanical typing sounds on keydown
+        messageInput.addEventListener('keydown', (e) => {
+            if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab', 'Escape', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+                return;
+            }
+            if (e.key === 'Backspace' || e.key === 'Delete') {
+                playSound('type_backspace');
+            } else if (e.key === ' ' || e.code === 'Space') {
+                playSound('type_space');
+            } else if (e.key.length === 1) {
+                playSound('type_key');
+            }
+        });
+
+        messageForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = messageInput.value.trim();
+            if (!text) return;
+
+            const msg = {
+                type: 'chat',
+                roomId: state.roomId,
+                userId: state.userId,
+                name: state.displayName,
+                color: state.avatarColor,
+                text,
+                timestamp: Date.now()
+            };
+
+            appendMessage(msg, true);
+            playSound('send');
+            saveMessageToHistory(msg);
+            if (state.channel) state.channel.postMessage(msg);
+            messageInput.value = '';
+        });
+
+        emojiToggleBtn.addEventListener('click', () => {
+            emojiBar.classList.toggle('hidden');
+            emojiBar.classList.toggle('flex');
+        });
+
+        toggleSoundBtn.addEventListener('click', () => {
+            state.soundEnabled = !state.soundEnabled;
+            localStorage.setItem('krew_sound', state.soundEnabled ? 'on' : 'off');
+            updateSoundButtonUI();
+            if (state.soundEnabled) playSound('click');
+            showToast(state.soundEnabled ? 'Sounds unmuted' : 'Sounds muted');
+        });
+
+        copyInviteBtn.addEventListener('click', () => {
+            const inviteUrl = window.location.protocol === 'blob:'
+                ? `Room ID: ${state.roomId}`
+                : `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(state.roomId)}`;
+            const temp = document.createElement('textarea');
+            temp.value = inviteUrl;
+            document.body.appendChild(temp);
+            temp.select();
+            try {
+                document.execCommand('copy');
+                showToast('Invite copied to clipboard!');
+            } catch {
+                showToast(`Room ID: ${state.roomId}`);
+            }
+            document.body.removeChild(temp);
+        });
+
+        openSidebarBtn.addEventListener('click', () => sidebar.classList.remove('-translate-x-full'));
+        closeSidebarBtn.addEventListener('click', () => sidebar.classList.add('-translate-x-full'));
+
+        leaveRoomBtn.addEventListener('click', () => {
+            if (state.channel) {
+                state.channel.postMessage({
+                    type: 'leave',
+                    roomId: state.roomId,
+                    userId: state.userId,
+                    name: state.displayName
+                });
+                state.channel.close();
+                state.channel = null;
+            }
+            endCall();
+            appShell.classList.add('hidden');
+            loginModal.classList.remove('hidden');
+        });
+
+        startVoiceCallBtn.addEventListener('click', () => startCall(false));
+        startVideoCallBtn.addEventListener('click', () => startCall(true));
+        hangupBtn.addEventListener('click', endCall);
+
+        toggleMicBtn.addEventListener('click', () => {
+            state.isMicMuted = !state.isMicMuted;
+            if (state.localStream) {
+                state.localStream.getAudioTracks().forEach(t => (t.enabled = !state.isMicMuted));
+            }
+            updateCallButtonsUI();
+        });
+
+        toggleCamBtn.addEventListener('click', () => {
+            state.isCamOff = !state.isCamOff;
+            if (state.localStream) {
+                state.localStream.getVideoTracks().forEach(t => (t.enabled = !state.isCamOff));
+            }
+            if (!state.isScreenSharing) {
+                if (state.isCamOff) {
+                    localVideo.classList.add('hidden');
+                    audioAvatarPlaceholder.classList.remove('hidden');
+                } else if (state.localStream && state.localStream.getVideoTracks().length > 0) {
+                    localVideo.classList.remove('hidden');
+                    audioAvatarPlaceholder.classList.add('hidden');
+                }
+            }
+            updateCallButtonsUI();
+        });
+
+        toggleScreenShareBtn.addEventListener('click', toggleScreenShare);
+
+        init();
+    </script>
+</body>
+</html>
